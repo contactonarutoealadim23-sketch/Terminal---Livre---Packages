@@ -1,5 +1,9 @@
 # Terminal Livre ARM64 package mirror
 
-Public APT mirror for the ARM64 `com.luiz.terminalivre` fork. The feed will contain only packages rebuilt for the fork-specific prefix; it is not the official Termux repository. Packages are verified through a dedicated repository signing key embedded in the matching app bootstrap.
+This public repository hosts the dedicated APT feed for the ARM64 app `com.luiz.terminalivre`. It is separate from the private Android app source repository and contains only packages rebuilt for the app's custom prefix.
 
-The mirror is not ready for use until the first signed package index is published and the matching APK is released. Do not add it manually to other Termux installations.
+APT base URL: `https://raw.githubusercontent.com/contactonarutoealadim23-sketch/Terminal---Livre---Packages/main/apt/termux-main`
+
+The feed is not ready for installation until the signed `dists/stable/Release` index and matching `.deb` packages have been published and the matching APK has been validated. The initial feed will contain only the packages built into the ARM64 bootstrap, not the complete Termux catalog. Do not add this feed to the original Termux app.
+
+Repository signing public key: [`mirror-signing-key.asc`](mirror-signing-key.asc)
