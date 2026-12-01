@@ -1,0 +1,63 @@
+name: Publish signed Terminal Livre ARM64 APT index
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apt/termux-main/pool/main/*.deb'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-index:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the public package mirror
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Generate and sign the APT indexes
+        env:
+          TERMINAL_LIVRE_APT_SIGNING_KEY: ${{ secrets.TERMINAL_LIVRE_APT_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$TERMINAL_LIVRE_APT_SIGNING_KEY"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev xz-utils gnupg
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$TERMINAL_LIVRE_APT_SIGNING_KEY" | gpg --batch --import
+          unset TERMINAL_LIVRE_APT_SIGNING_KEY
+          ROOT=apt/termux-main
+          DIST="$ROOT/dists/stable"
+          mkdir -p "$DIST/main/binary-aarch64"
+          test -n "$(find "$ROOT/pool/main" -maxdepth 1 -type f \( -name '*_aarch64.deb' -o -name '*_all.deb' \) -print -quit)"
+          (
+            cd "$ROOT"
+            dpkg-scanpackages --multiversion pool/main /dev/null > dists/stable/main/binary-aarch64/Packages
+            xz -9 -c dists/stable/main/binary-aarch64/Packages > dists/stable/main/binary-aarch64/Packages.xz
+          )
+          cd "$DIST"
+          {
+            printf 'Origin: Terminal Livre\nLabel: Terminal Livre ARM64\nSuite: stable\nCodename: stable\nDate: %s\nArchitectures: aarch64\nComponents: main\nDescription: Rebuilt packages for com.luiz.terminalivre\nSHA256:\n' "$(date -Ru)"
+            for file in main/binary-aarch64/Packages main/binary-aarch64/Packages.xz; do
+              hash=$(sha256sum "$file" | cut -d' ' -f1)
+              size=$(wc -c < "$file")
+              printf ' %s %16s %s\n' "$hash" "$size" "$file"
+            done
+          } > Release
+          gpg --batch --yes --local-user B41EAF21939991D426B74846A24B2059F8685330 --detach-sign --armor --output Release.gpg Release
+          gpg --batch --export B41EAF21939991D426B74846A24B2059F8685330 > "$RUNNER_TEMP/mirror-public.gpg"
+          gpgv --keyring "$RUNNER_TEMP/mirror-public.gpg" Release.gpg Release
+          cd "$GITHUB_WORKSPACE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$DIST/"
+          if git diff --cached --quiet; then
+            echo 'APT indexes are already current'
+          else
+            git commit -m 'Publish signed ARM64 APT package indexes'
+            git push
+          fi
